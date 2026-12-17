@@ -1,0 +1,8 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_final_match_index_A": { "prover": "alt-ergo", "time": 0.017 }
+    }
+  }
+}

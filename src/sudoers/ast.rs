@@ -8,18 +8,7 @@ use crate::common::{
 };
 use crate::defaults;
 
-/// The Sudoers file allows negating items with the exclamation mark.
-#[cfg_attr(test, derive(Debug, Eq))]
-#[derive(Clone, PartialEq)]
-#[repr(u32)]
-pub enum Qualified<T> {
-    Allow(T) = HARDENED_ENUM_VALUE_0,
-    Forbid(T) = HARDENED_ENUM_VALUE_1,
-}
-
-/// Type aliases; many items can be replaced by ALL, aliases, and negated.
-pub type Spec<T> = Qualified<Meta<T>>;
-pub type SpecList<T> = Vec<Spec<T>>;
+pub use super::matching::{Def, Qualified, Spec, SpecList};
 
 /// A generic mapping function (only used for turning `Spec<SimpleCommand>` into `Spec<Command>`)
 impl<T> Spec<T> {
@@ -144,7 +133,6 @@ pub struct PermissionSpec {
 }
 
 pub type Defs<T> = Vec<Def<T>>;
-pub struct Def<T>(pub String, pub SpecList<T>);
 
 /// AST object for directive specifications (aliases, arguments, etc)
 #[repr(u32)]

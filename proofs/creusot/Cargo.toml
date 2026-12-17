@@ -1,0 +1,26 @@
+# Verification of sudo-rs's sudoers policy logic with Creusot.
+#
+# This crate compiles the very same source file as sudo-rs (`src/sudoers/matching/`, via a `#[path]`
+# attribute in `src/lib.rs`), but it adds `creusot-std` as a dependency. That keeps `creusot-std` out
+# of the `Cargo.toml` and `Cargo.lock` of sudo-rs itself, so normal builds are not affected at all.
+# See `proofs/README.md` for how to run the proofs.
+
+[package]
+name = "sudo-rs-creusot"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0 OR MIT"
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+creusot-std = "=0.16.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+
+# This package is not part of a workspace.
+[workspace]

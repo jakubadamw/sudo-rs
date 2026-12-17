@@ -1,0 +1,11 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_final_match_exists_if_any_A": {
+        "prover": "alt-ergo",
+        "time": 0.017
+      }
+    }
+  }
+}

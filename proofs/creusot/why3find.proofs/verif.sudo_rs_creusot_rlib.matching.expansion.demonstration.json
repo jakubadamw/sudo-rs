@@ -1,0 +1,11 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_demonstration_P": { "prover": "cvc5", "time": 0.065 },
+      "vc_find_item_ref_P": { "prover": "alt-ergo", "time": 0.017 },
+      "vc_get_aliases_P": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_into_iter_Iter": { "prover": "alt-ergo", "time": 0.017 }
+    }
+  }
+}

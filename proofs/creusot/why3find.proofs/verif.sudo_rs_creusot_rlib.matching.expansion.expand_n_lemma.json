@@ -1,0 +1,6 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": { "vc_expand_n_lemma_T": { "prover": "z3", "time": 0.04 } }
+  }
+}

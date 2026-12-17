@@ -104,15 +104,7 @@ impl Token for Hostname {
 
 impl Many for Hostname {}
 
-/// This enum allows items to use the ALL wildcard or be specified with aliases, or directly.
-/// (Maybe this is better defined not as a Token but simply directly as an implementation of [crate::sudoers::basic_parser::Parse])
-#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
-#[repr(u32)]
-pub enum Meta<T> {
-    All = HARDENED_ENUM_VALUE_0,
-    Only(T) = HARDENED_ENUM_VALUE_1,
-    Alias(String) = HARDENED_ENUM_VALUE_2,
-}
+pub use super::matching::Meta;
 
 impl<T: Token> Token for Meta<T> {
     fn construct(raw: String) -> Result<Self, String> {
