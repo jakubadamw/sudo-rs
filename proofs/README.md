@@ -21,6 +21,7 @@ membership is computed.
 | `Expansion.expand_aliases`, `Expansion.expand_all_aliases` | `expansion::expand_once`, `expansion::expand_all` and their lemmas | Proved |
 | `Correctness.demonstration` | `expansion::expansion_correctness` and `expansion::demonstration` | Proved |
 | `WeakPermut` | — | Not needed (see below) |
+| — | `wildcard_match` (`src/sudo/env/wildcard_match.rs`) | Proved |
 
 In words:
 
@@ -51,6 +52,13 @@ In words:
     table in any order, and `get_aliases` processes them in a topologically sorted order, so it
     needs lemmas about permutations. Here, both use the same order (`spec::ordered`): alias names
     are unique, so the order in which definitions are looked up does not matter.
+
+Beyond `sudoers.mlw`:
+
+- **`wildcard_match`** (`src/sudo/env/wildcard_match.rs`), which matches environment variables
+  against the `env_keep` and `env_check` patterns: it returns `true` exactly when the pattern
+  matches, where `*` matches any sequence of bytes and every other byte matches itself
+  (`spec::matches`), and it always terminates. Its logic is in `wildcard_match_spec.rs`.
 
 The specifications are attached to the code as `#[cfg_attr(creusot, ...)]` attributes, and the
 logical definitions and lemmas are in `src/sudoers/matching/spec.rs`, which is only compiled when
@@ -91,9 +99,9 @@ the proofs change.
 
 On an Apple M4 Max (16 cores):
 
-- Compiling `creusot-std` and translating the module, then checking all proofs (38 files):
-  about 20 seconds.
-- Checking all proofs again (without any caches): about 6 seconds; about 15 seconds when limited
+- Compiling `creusot-std` and translating the modules, then checking all proofs (48 files):
+  about 23 seconds.
+- Checking all proofs again (without any caches): about 7 seconds; about 20 seconds when limited
   to 2 parallel provers, as on a typical CI runner.
 
 `why3find.json` gives each prover call up to 5 seconds (rather than Creusot's default of 1
@@ -121,13 +129,15 @@ All of these except the Rust toolchain are installed by Creusot's `./INSTALL`.
 - `src/sudoers/matching/spec.rs` contains the logical definitions and lemmas for the
   specifications, and `src/sudoers/matching/expansion.rs` the correctness theorem. Both are only
   compiled when verifying.
-- `proofs/creusot/` is a separate crate that compiles exactly that module (through a `#[path]`
-  attribute), with `creusot-std` as a dependency. So `creusot-std` (which is LGPL-licensed) appears
+- `src/sudo/env/wildcard_match.rs` is verified as it is; its specification is in
+  `src/sudo/env/wildcard_match_spec.rs`, which is only compiled when verifying.
+- `proofs/creusot/` is a separate crate that compiles exactly these modules (through `#[path]`
+  attributes), with `creusot-std` as a dependency. So `creusot-std` (which is LGPL-licensed) appears
   neither in sudo-rs's `Cargo.toml` nor in its `Cargo.lock`. The crate is not part of a workspace
   and is excluded from the published package.
 - Creusot cannot verify the whole sudo-rs crate: it requires a specification (a `DeepModel`) for
   every `PartialEq` implementation, and would need many other changes in unrelated code. Hence
-  the self-contained module.
+  the self-contained modules.
 
 ### Changes to the Rust code
 
@@ -145,10 +155,13 @@ All changes keep the behaviour identical, and the existing tests pass.
 4. **`get_aliases` iterates over `&table.0` and indexes `table.1`**, instead of calling
    `VecOrd::iter`. This is `VecOrd::iter` inlined. Creusot cannot attach a specification to a
    function that returns `impl Trait`, so the loop would know nothing about the items.
-5. **`get_aliases` has one ghost assertion** (`#[cfg(creusot)] proof_assert!(..)`) at the start
+5. **`wildcard_match` gives `last_star` an explicit type, and compares bytes rather than
+   references to them** (`*p == *t`). Creusot needs the type before it sees the loop body, and
+   only knows that the comparison of bytes terminates.
+6. **`get_aliases` has one ghost assertion** (`#[cfg(creusot)] proof_assert!(..)`) at the start
    of its loop body, which relates the current definition to the table. It is removed from normal
    builds, like the specifications.
-6. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
+7. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
    warnings.
 
 ## Trusted assumptions

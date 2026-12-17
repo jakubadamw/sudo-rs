@@ -8,11 +8,13 @@ on:
       - main
     paths:
       - "src/sudoers/matching/**"
+      - "src/sudo/env/wildcard_match*.rs"
       - "proofs/creusot/**"
       - ".github/workflows/creusot.yaml"
   pull_request:
     paths:
       - "src/sudoers/matching/**"
+      - "src/sudo/env/wildcard_match*.rs"
       - "proofs/creusot/**"
       - ".github/workflows/creusot.yaml"
   workflow_dispatch:

@@ -1,0 +1,24 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_literal_lemma": {
+        "tactic": "split_vc",
+        "children": [
+          { "prover": "alt-ergo", "time": 0.013 },
+          { "prover": "alt-ergo", "time": 0.013 },
+          {
+            "tactic": "split_vc",
+            "children": [
+              { "prover": "alt-ergo", "time": 0.016 },
+              { "prover": "z3", "time": 0.092 },
+              { "prover": "alt-ergo", "time": 0.017 },
+              { "prover": "z3", "time": 0.257 }
+            ]
+          },
+          { "prover": "alt-ergo", "time": 0.015 }
+        ]
+      }
+    }
+  }
+}

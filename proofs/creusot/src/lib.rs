@@ -16,3 +16,6 @@ mod common {
 
 #[path = "../../../src/sudoers/matching/mod.rs"]
 pub mod matching;
+
+#[path = "../../../src/sudo/env/wildcard_match.rs"]
+pub mod wildcard_match;
