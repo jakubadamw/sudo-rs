@@ -33,6 +33,7 @@ In words:
   if some item in its definition matches, and it maps the alias to `true` if and only if the last
   matching item in its definition allows access. Like in `sudoers.mlw`, this assumes that alias
   names are unique and that the definitions are topologically sorted (see the assumptions below).
+  The table contains no other aliases.
 - **The alias handling is correct** (`src/sudoers/matching/expansion.rs`): deciding with
   `find_item` and the table computed by `get_aliases` gives the same result as deciding on the
   items with every alias expanded, i.e. replaced by its definition (negated, for a negated alias)
@@ -41,12 +42,15 @@ In words:
   `expansion::demonstration` calls the real `get_aliases` and `find_item`, and proves that their
   result equals that of the expansion.
 
-  As in `sudoers.mlw`, the theorem assumes that every alias that is used is defined, besides the
-  assumptions of `get_aliases`. There is no counterpart to `WeakPermut`: in `sudoers.mlw`, the
-  expansion looks definitions up in the table in any order, and `get_aliases` processes them in a
-  topologically sorted order, so it needs lemmas about permutations. Here, both use the same order
-  (`spec::ordered`): alias names are unique, so the order in which definitions are looked up does
-  not matter.
+  This differs from `sudoers.mlw` in two ways:
+  - **Undefined aliases are allowed.** `sudoers.mlw` requires all aliases to be defined. But
+    `sanitize_alias_table` only reports undefined aliases, and `sudo` then uses the policy anyway.
+    An undefined alias never matches, and it expands to nothing, so the theorem still holds.
+    This needs one more round of expansion (the number of definitions plus one).
+  - **There is no `WeakPermut`.** In `sudoers.mlw`, the expansion looks definitions up in the
+    table in any order, and `get_aliases` processes them in a topologically sorted order, so it
+    needs lemmas about permutations. Here, both use the same order (`spec::ordered`): alias names
+    are unique, so the order in which definitions are looked up does not matter.
 
 The specifications are attached to the code as `#[cfg_attr(creusot, ...)]` attributes, and the
 logical definitions and lemmas are in `src/sudoers/matching/spec.rs`, which is only compiled when
@@ -88,8 +92,8 @@ the proofs change.
 On an Apple M4 Max (16 cores):
 
 - Compiling `creusot-std` and translating the module, then checking all proofs (38 files):
-  about 22 seconds.
-- Checking all proofs again (without any caches): about 6 seconds; about 14 seconds when limited
+  about 20 seconds.
+- Checking all proofs again (without any caches): about 6 seconds; about 15 seconds when limited
   to 2 parallel provers, as on a typical CI runner.
 
 `why3find.json` gives each prover call up to 5 seconds (rather than Creusot's default of 1
@@ -172,9 +176,6 @@ The proofs rely on the following, which are not themselves verified:
   reports cyclic alias definitions as errors, but still includes them in the order, and `sudo`
   then uses the policy anyway. For such files, the "topologically sorted" assumption does not
   hold.
-- **All aliases that are used are defined**, for the correctness theorem, as in `sudoers.mlw`.
-  `sanitize_alias_table` reports undefined aliases as errors, but `sudo` then uses the policy
-  anyway.
 - **The `WithInfo` implementation for `(Tag, &Spec<Command>)`** in `sudoers/mod.rs` is outside the
   verified module; it is a trivial accessor.
 - **The tools**: the Rust compiler, Creusot's translation, Why3 and the SMT solvers.

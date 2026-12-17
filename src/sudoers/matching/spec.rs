@@ -347,6 +347,15 @@ pub(super) fn prepend_all_lemma<T>(aliases: Aliases, pred: Pred<T>) {}
             && forall<k> 0 <= k && k < slice@@.len() ==> *produced[k + 1] == slice@@[k])]
 pub(super) fn once_chain_lemma<'a, A>() {}
 
+/// `aliases` only records aliases among the first `n` alias definitions in `table`.
+#[logic(open(super))]
+pub(super) fn only_recorded_from<T>(aliases: Aliases, table: Seq<Def<T>>, n: Int) -> bool {
+    pearlite! {
+        forall<name: Seq<char>> aliases.contains(&name)
+            ==> exists<k> 0 <= k && k < n && table[k].0@ == name
+    }
+}
+
 /// The loop invariant of `get_aliases` after processing the first `n` alias definitions.
 #[logic(open(super))]
 #[ensures(result ==> forall<k> 0 <= k && k < n ==> alias_recorded(aliases, pred, table[k]))]

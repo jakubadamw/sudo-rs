@@ -196,6 +196,9 @@ impl<'a, T> WithInfo for &'a Spec<T> {
 #[cfg_attr(creusot, requires(spec::topologically_sorted(spec::ordered(*table))))]
 #[cfg_attr(creusot, ensures(forall<i> 0 <= i && i < spec::ordered(*table).len() ==>
     spec::alias_recorded(result@, spec::pure_pred(pred), spec::ordered(*table)[i])))]
+#[cfg_attr(creusot, ensures(
+    spec::only_recorded_from(result@, spec::ordered(*table), spec::ordered(*table).len())
+))]
 pub(super) fn get_aliases<Predicate, T>(table: &VecOrd<Def<T>>, pred: &Predicate) -> FoundAliases
 where
     Predicate: Fn(&T) -> bool,
@@ -218,6 +221,9 @@ where
     #[cfg_attr(creusot, invariant(spec::once_chain_lemma::<Spec<T>>() == ()))]
     #[cfg_attr(creusot, invariant(spec::spec_items_lemma(set@, spec::pure_pred(pred)) == ()))]
     #[cfg_attr(creusot, invariant(spec::prepend_all_lemma(set@, spec::pure_pred(pred)) == ()))]
+    #[cfg_attr(creusot, invariant(
+        spec::only_recorded_from(set@, spec::ordered(*table), produced.len())
+    ))]
     for &i in &table.0 {
         let Def(id, list) = &table.1[i];
         #[cfg(creusot)]
