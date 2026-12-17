@@ -8,6 +8,7 @@ mod ast_names;
 mod basic_parser;
 mod char_stream;
 mod entry;
+mod matching;
 mod tokens;
 
 use std::collections::{HashMap, HashSet};
@@ -22,6 +23,7 @@ use crate::log::auth_warn;
 use crate::system::interface::{GroupId, UnixGroup, UnixUser, UserId};
 use crate::system::{self, audit};
 use ast::*;
+use matching::{FoundAliases, VecOrd, WithInfo, find_item, get_aliases};
 use tokens::*;
 
 pub type Settings = defaults::Settings;
@@ -470,21 +472,6 @@ struct CustomiserTable {
     cmnd: Vec<Customiser<SpecList<Command>>>,
 }
 
-/// A vector with a list defining the order in which it needs to be processed
-struct VecOrd<T>(Vec<usize>, Vec<T>);
-
-impl<T> Default for VecOrd<T> {
-    fn default() -> Self {
-        VecOrd(Vec::default(), Vec::default())
-    }
-}
-
-impl<T> VecOrd<T> {
-    fn iter(&self) -> impl DoubleEndedIterator<Item = &T> + Clone {
-        self.0.iter().map(|&i| &self.1[i])
-    }
-}
-
 /// Check if the user `am_user` is allowed to run `cmdline` on machine `on_host` as the requested
 /// user/group. Note that in the sudoers file, later permissions override earlier restrictions.
 /// The `cmdline` argument should already be ready to essentially feed to an exec() call; or be
@@ -551,68 +538,6 @@ fn distribute_tags(
             Some((*last_runas, (this_tag, cmd)))
         },
     )
-}
-
-/// A type to represent positive or negative association with an alias; i.e. if a key maps to true,
-/// the alias affirms membership, if a key maps to false, the alias denies membership; if a key
-/// isn't present membership is affirmed nor denied
-type FoundAliases = HashMap<String, bool>;
-
-/// Find an item matching a certain predicate in an collection (optionally attributed) list of
-/// identifiers; identifiers can be directly identifying, wildcards, and can either be positive or
-/// negative (i.e. preceeded by an even number of exclamation marks in the sudoers file)
-fn find_item<'a, Predicate, Iter, T: 'a>(
-    items: Iter,
-    matches: &Predicate,
-    aliases: &FoundAliases,
-) -> Option<<Iter::Item as WithInfo>::Info>
-where
-    Predicate: Fn(&T) -> bool,
-    Iter: IntoIterator,
-    Iter::Item: WithInfo<Item = &'a Spec<T>>,
-{
-    let mut result = None;
-    for item in items {
-        let (judgement, who) = match item.as_inner() {
-            Qualified::Forbid(x) => (false, x),
-            Qualified::Allow(x) => (true, x),
-        };
-        let info = || item.into_info();
-        match who {
-            Meta::All => result = judgement.then(info),
-            Meta::Only(ident) if matches(ident) => result = judgement.then(info),
-            Meta::Alias(id) if aliases.contains_key(id) => {
-                result = if aliases[id] {
-                    judgement.then(info)
-                } else {
-                    // in this case, an explicit negation in the alias applies
-                    (!judgement).then(info)
-                }
-            }
-            _ => {}
-        };
-    }
-
-    result
-}
-
-/// A interface to access optional "satellite data"
-trait WithInfo {
-    type Item;
-    type Info;
-    fn as_inner(&self) -> Self::Item;
-    fn into_info(self) -> Self::Info;
-}
-
-/// A specific interface for `Spec<T>` --- we can't make a generic one;
-/// A `Spec<T>` does not contain any additional information.
-impl<'a, T> WithInfo for &'a Spec<T> {
-    type Item = &'a Spec<T>;
-    type Info = ();
-    fn as_inner(&self) -> &'a Spec<T> {
-        self
-    }
-    fn into_info(self) {}
 }
 
 /// A commandspec can be "tagged"
@@ -686,29 +611,6 @@ fn match_command<'a>((cmd, args): (&'a Path, &'a [OsString])) -> impl Fn(&Comman
                 Args::Exact(vec) => args == vec.as_ref(),
             }
     }
-}
-
-/// Find all the aliases that a object is a member of; this requires [sanitize_alias_table] to have run first;
-/// I.e. this function should not be "pub".
-fn get_aliases<Predicate, T>(table: &VecOrd<Def<T>>, pred: &Predicate) -> FoundAliases
-where
-    Predicate: Fn(&T) -> bool,
-{
-    use std::iter::once;
-    let all = Qualified::Allow(Meta::All);
-
-    let mut set = HashMap::new();
-    for Def(id, list) in table.iter() {
-        if find_item(list, &pred, &set).is_some() {
-            set.insert(id.clone(), true);
-        } else if find_item(once(&all).chain(list), &pred, &set).is_none() {
-            // the item wasn't found even if we prepend ALL to the list of definitions; that means
-            // it is explicitly excluded by the alias definition.
-            set.insert(id.clone(), false);
-        }
-    }
-
-    set
 }
 
 /// Code to map an ast::Identifier to the UnixUser trait

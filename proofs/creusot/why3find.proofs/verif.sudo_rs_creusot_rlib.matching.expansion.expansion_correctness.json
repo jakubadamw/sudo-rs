@@ -1,0 +1,8 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_expansion_correctness_T": { "prover": "z3", "time": 0.031 }
+    }
+  }
+}

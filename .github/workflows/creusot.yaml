@@ -1,0 +1,57 @@
+name: Creusot proofs
+
+permissions: {}
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/sudoers/matching/**"
+      - "proofs/creusot/**"
+      - ".github/workflows/creusot.yaml"
+  pull_request:
+    paths:
+      - "src/sudoers/matching/**"
+      - "proofs/creusot/**"
+      - ".github/workflows/creusot.yaml"
+  workflow_dispatch:
+
+jobs:
+  creusot:
+    runs-on: ubuntu-latest
+    env:
+      # Keep this in sync with the version of `creusot-std` in `proofs/creusot/Cargo.toml`.
+      CREUSOT_VERSION: v0.16.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache the Creusot installation
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/creusot
+            ~/.cargo/bin/cargo-creusot
+          key: creusot-${{ runner.os }}-${{ env.CREUSOT_VERSION }}
+
+      - name: Install opam
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y opam
+          opam init --bare --disable-sandboxing --yes
+          # Skip the Why3 IDE (and its GTK dependencies).
+          opam --cli=2.1 var --global in-creusot-ci=true
+
+      - name: Install Creusot
+        run: |
+          git clone --depth 1 --branch "$CREUSOT_VERSION" https://github.com/creusot-rs/creusot "$RUNNER_TEMP/creusot"
+          cd "$RUNNER_TEMP/creusot"
+          ./INSTALL
+          cargo creusot version
+
+      - name: Check the proofs
+        working-directory: proofs/creusot
+        # `--replay` checks the proofs recorded in `why3find.proofs/`, without searching for new ones.
+        run: cargo creusot --replay

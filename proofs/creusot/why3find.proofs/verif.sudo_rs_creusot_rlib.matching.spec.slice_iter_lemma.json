@@ -1,0 +1,8 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_slice_iter_lemma_A": { "prover": "alt-ergo", "time": 0.02 }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_as_inner_ref_Qualified_Meta_T": {
+        "prover": "alt-ergo",
+        "time": 0.013
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": { "vc_once_chain_lemma_A": { "prover": "z3", "time": 0.092 } }
+  }
+}

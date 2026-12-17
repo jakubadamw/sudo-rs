@@ -1,0 +1,6 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": { "vc_get_aliases_step_T": { "prover": "z3", "time": 0.133 } }
+  }
+}

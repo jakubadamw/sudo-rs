@@ -1,0 +1,8 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_prepend_all_lemma_T": { "prover": "alt-ergo", "time": 0.028 }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_default_VecOrd_T": { "prover": "alt-ergo", "time": 0.014 },
+      "vc_default_Vec_T_Global": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_default_Vec_usize_Global": { "prover": "alt-ergo", "time": 0.013 }
+    }
+  }
+}
