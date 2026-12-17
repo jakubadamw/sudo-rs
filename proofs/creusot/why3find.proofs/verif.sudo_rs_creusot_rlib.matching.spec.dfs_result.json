@@ -1,0 +1,6 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": { "vc_dfs_result_T": { "prover": "z3", "time": 0.023 } }
+  }
+}

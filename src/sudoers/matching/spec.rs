@@ -8,14 +8,15 @@
 
 use super::{Def, Meta, Qualified, Spec, VecOrd, WithInfo};
 use creusot_std::{
-    logic::{FMap, Mapping, such_that},
+    invariant::inv,
+    logic::{FMap, FSet, Mapping, such_that},
     prelude::*,
     std::{iter::ChainExt, slice::SliceExt},
 };
 use std::{
     alloc::Allocator,
     borrow::Borrow,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     hash::{BuildHasher, Hash},
     iter::{Chain, Once},
     slice::Iter,
@@ -387,6 +388,100 @@ pub(super) fn get_aliases_inv<T>(
     ==> get_aliases_inv(aliases, pred, table, n + 1))]
 pub(super) fn get_aliases_step<T>(aliases: Aliases, pred: Pred<T>, table: Seq<Def<T>>, n: Int) {}
 
+/// `table[i]` is the first alias definition with the name `name`.
+#[logic(open(super))]
+pub(super) fn first_def<T>(table: Seq<Def<T>>, name: Seq<char>, i: Int) -> bool {
+    pearlite! {
+        0 <= i && i < table.len() && table[i].0@ == name
+            && forall<j> 0 <= j && j < i ==> table[j].0@ != name
+    }
+}
+
+/// `spec` refers to the alias whose first definition is `table[d]`.
+#[logic(open(super))]
+pub(super) fn depends_on<T>(table: Seq<Def<T>>, spec: Spec<T>, d: Int) -> bool {
+    pearlite! {
+        match who(spec) {
+            Meta::Alias(name) => first_def(table, name@, d),
+            _ => false,
+        }
+    }
+}
+
+/// The alias definitions in `defs`, in the order given by `order`. (For a `VecOrd`, this is
+/// [`ordered`].)
+#[logic(open(super))]
+pub(super) fn ordered_of<T>(order: Seq<usize>, defs: Seq<Def<T>>) -> Seq<Def<T>> {
+    pearlite! { Seq::create(order.len(), |i| defs[order[i]@]) }
+}
+
+/// The state of the depth-first search in `sanitize_alias_table`: it has visited (`seen`) and
+/// finished (`order`) only first definitions of aliases, and each of them at most once.
+#[logic(open(super))]
+pub(super) fn dfs_state<T>(table: Seq<Def<T>>, seen: FSet<Int>, order: Seq<usize>) -> bool {
+    pearlite! {
+        (forall<x> seen.contains(&x) ==> 0 <= x && x < table.len() && first_def(table, table[x].0@, x))
+            && (forall<k> 0 <= k && k < order.len() ==> seen.contains(&order[k]@))
+            && forall<k, l> 0 <= k && k < l && l < order.len() ==> order[k] != order[l]
+    }
+}
+
+/// Every alias that a finished alias definition refers to was finished before it.
+#[logic(open(super))]
+pub(super) fn dfs_closed<T>(table: Seq<Def<T>>, order: Seq<usize>) -> bool {
+    pearlite! {
+        forall<m, k, d> 0 <= m && m < order.len() && 0 <= order[m]@ && order[m]@ < table.len()
+            && 0 <= k && k < table[order[m]@].1@.len()
+            && depends_on(table, table[order[m]@].1@[k], d)
+            ==> exists<p> 0 <= p && p < m && order[p]@ == d
+    }
+}
+
+/// Finishing the visit of `pos`, i.e. appending it to `order`, preserves the state of the
+/// depth-first search; and if everything that `pos` refers to was finished, `order` stays closed.
+#[logic]
+#[requires(dfs_state(table, seen, order))]
+#[requires(0 <= pos@ && pos@ < table.len() && seen.contains(&pos@))]
+#[requires(forall<k> 0 <= k && k < order.len() ==> order[k] != pos)]
+#[ensures(dfs_state(table, seen, order.snoc(pos)))]
+#[ensures(dfs_closed(table, order)
+    && (forall<k, d> 0 <= k && k < table[pos@].1@.len() && depends_on(table, table[pos@].1@[k], d)
+        ==> exists<p> 0 <= p && p < order.len() && order[p]@ == d)
+    ==> dfs_closed(table, order.snoc(pos)))]
+pub(super) fn dfs_finish<T>(table: Seq<Def<T>>, seen: FSet<Int>, order: Seq<usize>, pos: usize) {
+    proof_assert!(forall<m> 0 <= m && m < order.len() ==> order.snoc(pos)[m] == order[m]);
+    proof_assert!(order.snoc(pos)[order.len()] == pos);
+}
+
+/// What the depth-first search guarantees about its result.
+#[logic]
+#[requires(dfs_state(table, seen, order))]
+#[ensures(forall<k> 0 <= k && k < order.len() ==> order[k]@ < table.len())]
+#[ensures(unique_names(ordered_of(order, table)))]
+#[ensures(dfs_closed(table, order) ==> topologically_sorted(ordered_of(order, table)))]
+pub(super) fn dfs_result<T>(table: Seq<Def<T>>, seen: FSet<Int>, order: Seq<usize>) {}
+
+/// The closure has no precondition (as for `Iterator::filter` in `creusot-std`).
+#[logic(open(super), prophetic)]
+pub(super) fn closure_no_precondition<A, F: FnMut(A) -> bool>(f: F) -> bool {
+    pearlite! { forall<g: F, a: A> f.hist_inv(g) && inv(g) && inv(a) ==> g.precondition((a,)) }
+}
+
+/// The closure has no state that changes (as for `Iterator::filter` in `creusot-std`).
+#[logic(open(super), prophetic)]
+pub(super) fn closure_immutable<A, F: FnMut(A) -> bool>(f: F) -> bool {
+    pearlite! { forall<g: F, h: F> f.hist_inv(g) && g.hist_inv(h) ==> g == h }
+}
+
+/// The closure is deterministic (as for `Iterator::filter` in `creusot-std`).
+#[logic(open(super), prophetic)]
+pub(super) fn closure_precise<A, F: FnMut(A) -> bool>(_f: F) -> bool {
+    pearlite! {
+        forall<g: F, h: F, a: A>
+            !(g.postcondition_mut((a,), h, true) && g.postcondition_mut((a,), h, false))
+    }
+}
+
 extern_spec! {
     impl<K: Eq + Hash + DeepModel, V, S: BuildHasher, A: Allocator> HashMap<K, V, S, A> {
         #[ensures(result == self@.contains(&k.deep_model()))]
@@ -418,5 +513,48 @@ extern_spec! {
     impl Clone for String {
         #[ensures(result@ == self@)]
         fn clone(&self) -> String;
+    }
+
+    impl<T: Eq + Hash + DeepModel, S: BuildHasher, A: Allocator> HashSet<T, S, A> {
+        #[ensures(result == !(*self)@.contains(&value.deep_model()))]
+        #[ensures((^self)@ == (*self)@.add(value.deep_model()))]
+        fn insert(&mut self, value: T) -> bool;
+    }
+
+    impl<T: DeepModel> HashSet<T> {
+        #[ensures(result@ == FSet::empty())]
+        fn new() -> HashSet<T>;
+    }
+
+    impl<T> [T] {
+        #[ensures(result == exists<i> 0 <= i && i < self@.len() && self@[i].deep_model() == x.deep_model())]
+        fn contains(&self, x: &T) -> bool
+        where
+            T: PartialEq + DeepModel;
+    }
+
+    mod core {
+        mod iter {
+            trait Iterator: IteratorSpec {
+                // Only for closures without precondition or side effects.
+                #[requires(closure_no_precondition(predicate))]
+                #[requires(closure_immutable(predicate))]
+                #[requires(closure_precise(predicate))]
+                #[ensures(match result {
+                    Some(n) => exists<s: Seq<Self::Item>>
+                        (*self).produces(s, ^self) && s.len() == n@ + 1
+                            && predicate.postcondition_mut((s[n@],), predicate, true)
+                            && forall<k> 0 <= k && k < n@
+                                ==> predicate.postcondition_mut((s[k],), predicate, false),
+                    None => exists<s: Seq<Self::Item>, done: &mut Self>
+                        (*self).produces(s, *done) && done.completed() && ^done == ^self
+                            && forall<k> 0 <= k && k < s.len()
+                                ==> predicate.postcondition_mut((s[k],), predicate, false),
+                })]
+                fn position<P: FnMut(Self::Item) -> bool>(&mut self, predicate: P) -> Option<usize>
+                where
+                    Self: Sized;
+            }
+        }
     }
 }

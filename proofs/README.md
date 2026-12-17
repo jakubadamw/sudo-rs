@@ -22,6 +22,7 @@ membership is computed.
 | `Correctness.demonstration` | `expansion::expansion_correctness` and `expansion::demonstration` | Proved |
 | `WeakPermut` | — | Not needed (see below) |
 | — | `wildcard_match` (`src/sudo/env/wildcard_match.rs`) | Proved |
+| — | `sanitize_alias_table` | Proved |
 
 In words:
 
@@ -59,6 +60,13 @@ Beyond `sudoers.mlw`:
   against the `env_keep` and `env_check` patterns: it returns `true` exactly when the pattern
   matches, where `*` matches any sequence of bytes and every other byte matches itself
   (`spec::matches`), and it always terminates. Its logic is in `wildcard_match_spec.rs`.
+- **`sanitize_alias_table`**, which orders the alias definitions before `get_aliases` uses them:
+  every index in the result is in bounds, and the definitions it selects have unique names. If it
+  reports no problems (no duplicate, undefined or recursive aliases), the order is also
+  topologically sorted. So for files without such problems, the preconditions of `get_aliases`
+  and of the correctness theorem are proven rather than assumed. (Without the condition, the
+  order would not be topologically sorted for cyclic aliases: `sanitize_alias_table` reports them,
+  but still includes them, and `sudo` then uses the policy anyway.)
 
 The specifications are attached to the code as `#[cfg_attr(creusot, ...)]` attributes, and the
 logical definitions and lemmas are in `src/sudoers/matching/spec.rs`, which is only compiled when
@@ -99,9 +107,9 @@ the proofs change.
 
 On an Apple M4 Max (16 cores):
 
-- Compiling `creusot-std` and translating the modules, then checking all proofs (48 files):
+- Compiling `creusot-std` and translating the modules, then checking all proofs (54 files):
   about 23 seconds.
-- Checking all proofs again (without any caches): about 7 seconds; about 20 seconds when limited
+- Checking all proofs again (without any caches): about 10 seconds; about 26 seconds when limited
   to 2 parallel provers, as on a typical CI runner.
 
 `why3find.json` gives each prover call up to 5 seconds (rather than Creusot's default of 1
@@ -161,7 +169,13 @@ All changes keep the behaviour identical, and the existing tests pass.
 6. **`get_aliases` has one ghost assertion** (`#[cfg(creusot)] proof_assert!(..)`) at the start
    of its loop body, which relates the current definition to the table. It is removed from normal
    builds, like the specifications.
-7. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
+7. **`sanitize_alias_table` is split in two.** The depth-first search moved, unchanged, into the
+   `matching` module, where it reports problems as `AliasProblem` values rather than formatted
+   messages. The original function in `sudoers/mod.rs` formats them into the same messages, in
+   the same order. Creusot does not support `format!`. The search also has a few ghost
+   statements (snapshots of its state, and assertions that invoke lemmas), which are removed
+   from normal builds.
+8. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
    warnings.
 
 ## Trusted assumptions
@@ -173,9 +187,13 @@ The proofs rely on the following, which are not themselves verified:
   in `src/sudoers/matching/spec.rs` (`extern_spec!`):
   - `HashMap::new`, `HashMap::contains_key`, `HashMap::insert` and indexing (`Index`), in terms of a
     finite map from the keys' deep models to the values;
-  - `String::clone` returns a string with the same contents.
+  - `String::clone` returns a string with the same contents;
+  - `HashSet::new` and `HashSet::insert`, in terms of a finite set of the elements' deep models;
+  - `<[T]>::contains`, in terms of the elements' deep models;
+  - `Iterator::position`, only for closures without precondition or side effects (as `creusot-std`
+    requires for `Iterator::filter`).
 
-  The `HashMap` specifications assume that the keys' `Eq` and `Hash` agree with equality of their
+  The `HashMap` and `HashSet` specifications assume that the keys' `Eq` and `Hash` agree with equality of their
   deep models, which holds for `String`.
 - **The predicate closures are total and deterministic** (`spec::is_pure_pred`): a precondition of
   `find_item` and `get_aliases`. The callers in `sudoers/mod.rs` (`match_user`, `match_command` and
@@ -184,11 +202,12 @@ The proofs rely on the following, which are not themselves verified:
   change during a policy check.
 - **The preconditions of `get_aliases`** (and of the correctness theorem), as in `sudoers.mlw`:
   the indices in the `VecOrd` are in bounds, alias names are unique, and the definitions are
-  topologically sorted (a definition only refers to aliases before it). These should be
-  guaranteed by `sanitize_alias_table`, which is not verified. Note that `sanitize_alias_table`
-  reports cyclic alias definitions as errors, but still includes them in the order, and `sudo`
-  then uses the policy anyway. For such files, the "topologically sorted" assumption does not
-  hold.
+  topologically sorted (a definition only refers to aliases before it). `sanitize_alias_table`
+  is proven to guarantee these when it reports no problems; the code in `analyze` that stores its
+  result in the `VecOrd` is outside the verified module. When there are problems, `sudo` still
+  uses the policy, and for cyclic aliases, the "topologically sorted" assumption does not hold.
+- **There are fewer than `usize::MAX` alias definitions of each kind**, a precondition of
+  `sanitize_alias_table` (for counting them with `enumerate`).
 - **The `WithInfo` implementation for `(Tag, &Spec<Command>)`** in `sudoers/mod.rs` is outside the
   verified module; it is a trivial accessor.
 - **The tools**: the Rust compiler, Creusot's translation, Why3 and the SMT solvers.

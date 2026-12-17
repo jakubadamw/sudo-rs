@@ -23,7 +23,7 @@ use crate::log::auth_warn;
 use crate::system::interface::{GroupId, UnixGroup, UnixUser, UserId};
 use crate::system::{self, audit};
 use ast::*;
-use matching::{FoundAliases, VecOrd, WithInfo, find_item, get_aliases};
+use matching::{AliasProblem, FoundAliases, VecOrd, WithInfo, find_item, get_aliases};
 use tokens::*;
 
 pub type Settings = defaults::Settings;
@@ -962,69 +962,18 @@ fn analyze(
 /// It is much easier if they are presented in a "definitional order" (i.e. aliases that use other aliases occur later)
 /// At the same time, this is a good place to detect problems in the aliases, such as unknown aliases and cycles.
 fn sanitize_alias_table<T>(table: &Vec<Def<T>>, diagnostics: &mut Vec<Error>) -> Vec<usize> {
-    fn remqualify<U>(item: &Qualified<U>) -> &U {
-        match item {
-            Qualified::Allow(x) => x,
-            Qualified::Forbid(x) => x,
-        }
-    }
-
-    // perform a topological sort (hattip david@tweedegolf.com) to produce a derangement
-    struct Visitor<'a, T> {
-        seen: HashSet<usize>,
-        table: &'a Vec<Def<T>>,
-        order: Vec<usize>,
-        diagnostics: &'a mut Vec<Error>,
-    }
-
-    impl<T> Visitor<'_, T> {
-        fn complain(&mut self, text: String) {
-            self.diagnostics.push(Error {
-                source: None,
-                location: None,
-                message: text,
-            })
-        }
-
-        fn visit(&mut self, pos: usize) {
-            if self.seen.insert(pos) {
-                let Def(_, members) = &self.table[pos];
-                for elem in members {
-                    let Meta::Alias(name) = remqualify(elem) else {
-                        continue;
-                    };
-                    let Some(dependency) = self.table.iter().position(|Def(id, _)| id == name)
-                    else {
-                        self.complain(format!("undefined alias: '{name}'"));
-                        continue;
-                    };
-                    self.visit(dependency);
-                }
-                self.order.push(pos);
-            } else if !self.order.contains(&pos) {
-                let Def(id, _) = &self.table[pos];
-                self.complain(format!("recursive alias: '{id}'"));
-            }
-        }
-    }
-
-    let mut visitor = Visitor {
-        seen: HashSet::new(),
-        table,
-        order: Vec::with_capacity(table.len()),
-        diagnostics,
-    };
-
-    let mut dupe = HashSet::new();
-    for (i, Def(name, _)) in table.iter().enumerate() {
-        if !dupe.insert(name) {
-            visitor.complain(format!("multiple occurrences of '{name}'"));
-        } else {
-            visitor.visit(i);
-        }
-    }
-
-    visitor.order
+    let mut problems = Vec::new();
+    let order = matching::sanitize_alias_table(table, &mut problems);
+    diagnostics.extend(problems.into_iter().map(|problem| Error {
+        source: None,
+        location: None,
+        message: match problem {
+            AliasProblem::Duplicate(name) => format!("multiple occurrences of '{name}'"),
+            AliasProblem::Undefined(name) => format!("undefined alias: '{name}'"),
+            AliasProblem::Recursive(id) => format!("recursive alias: '{id}'"),
+        },
+    }));
+    order
 }
 
 #[cfg(test)]

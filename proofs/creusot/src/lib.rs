@@ -6,6 +6,8 @@
 #![feature(allocator_ext)]
 // The verified items are used by sudo-rs, not by this crate.
 #![allow(dead_code)]
+// The specifications of `sanitize_alias_table` need deeper macro expansion than the default.
+#![recursion_limit = "256"]
 
 mod common {
     // The values do not matter for the proofs, only the names do.

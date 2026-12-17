@@ -1,0 +1,9 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_complain_T": { "prover": "z3", "time": 0.017 },
+      "vc_push_AliasProblem": { "prover": "alt-ergo", "time": 0.015 }
+    }
+  }
+}
