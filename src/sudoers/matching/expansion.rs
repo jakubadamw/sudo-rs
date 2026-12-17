@@ -7,14 +7,15 @@
 //! definitions (negated, for a negated alias), until none remain, and proves that both give the
 //! same judgement. The expansion only exists as a logical definition.
 //!
-//! As in `proofs/sudoers.mlw`, all aliases must be defined.
+//! Unlike `proofs/sudoers.mlw`, aliases need not be defined: an undefined alias never matches,
+//! and expands to nothing. (sudo-rs reports undefined aliases, but still uses the policy.)
 //!
 //! This module is only compiled when verifying with Creusot.
 
 use super::spec::{
     Aliases, Pred, alias_recorded, condition, contains, final_match, final_match_exists,
-    final_match_index, is_final_match, item_condition, item_matched, matched_by, ordered,
-    spec_matched, topologically_sorted, unique_names, who,
+    final_match_index, is_final_match, item_condition, item_matched, matched_by,
+    only_recorded_from, ordered, spec_matched, topologically_sorted, unique_names, who,
 };
 use super::{
     Def, Meta, Qualified, Spec, SpecifiedIterator, VecOrd, WithInfo, find_item, get_aliases,
@@ -118,11 +119,11 @@ pub(super) fn expand_n<T, I>(
     }
 }
 
-/// Expands all aliases in `items`. As the alias definitions are topologically sorted, as many
-/// rounds as there are definitions suffice.
+/// Expands all aliases in `items`. As the alias definitions are topologically sorted, the length
+/// of the table plus one rounds suffice (the last one removes undefined aliases).
 #[logic(open(super))]
 pub(super) fn expand_all<T, I>(table: Seq<Def<T>>, items: Seq<Item<T, I>>) -> Seq<Item<T, I>> {
-    expand_n(table, items, table.len())
+    expand_n(table, items, table.len() + 1)
 }
 
 /// No item in `items` is an alias.
@@ -136,13 +137,16 @@ pub(super) fn no_aliases<T, I>(items: Seq<Item<T, I>>) -> bool {
     }
 }
 
-/// The "level" of a specification: if it is an alias, then it is defined among the first `r`
-/// alias definitions. Level 0 means: not an alias.
+/// The "level" of a specification: if it is an alias, then it is either undefined, or defined
+/// among the first `r` alias definitions. Level -1 means: not an alias.
 #[logic(open(super))]
 pub(super) fn spec_level<T>(table: Seq<Def<T>>, spec: Spec<T>, r: Int) -> bool {
     pearlite! {
         match who(spec) {
-            Meta::Alias(name) => exists<j> j < r && defined_at(table, name@, j),
+            Meta::Alias(name) => 0 <= r && (
+                (exists<j> j < r && defined_at(table, name@, j))
+                    || !(exists<j> defined_at(table, name@, j))
+            ),
             _ => true,
         }
     }
@@ -154,20 +158,12 @@ pub(super) fn level<T, I>(table: Seq<Def<T>>, items: Seq<Item<T, I>>, r: Int) ->
     pearlite! { forall<k> 0 <= k && k < items.len() ==> spec_level(table, items[k].0, r) }
 }
 
-/// Every alias that the alias definitions in `table` refer to is defined.
-#[logic(open(super))]
-pub(super) fn grounded<T>(table: Seq<Def<T>>) -> bool {
-    pearlite! {
-        forall<i, k> 0 <= i && i < table.len() && 0 <= k && k < table[i].1@.len()
-            ==> spec_level(table, table[i].1@[k], table.len())
-    }
-}
-
 /// The alias table `aliases` is what `get_aliases` computes for `table` (see its postcondition).
 #[logic(open(super))]
 pub(super) fn aliases_of<T>(aliases: Aliases, pred: Pred<T>, table: Seq<Def<T>>) -> bool {
     pearlite! {
-        forall<i> 0 <= i && i < table.len() ==> alias_recorded(aliases, pred, table[i])
+        (forall<i> 0 <= i && i < table.len() ==> alias_recorded(aliases, pred, table[i]))
+            && only_recorded_from(aliases, table, table.len())
     }
 }
 
@@ -244,9 +240,9 @@ pub(super) fn condition_lemma<T, I>(aliases: Aliases, info: I) {}
 #[ensures(lookup_def(table, name) == table[i].1@)]
 pub(super) fn lookup_def_lemma<T>(table: Seq<Def<T>>, name: Seq<char>, i: Int) {}
 
-/// A definition only refers to aliases defined before it.
+/// A definition only refers to aliases defined before it (or to undefined aliases).
 #[logic]
-#[requires(unique_names(table) && topologically_sorted(table) && grounded(table))]
+#[requires(unique_names(table) && topologically_sorted(table))]
 #[requires(0 <= i && i < table.len())]
 #[ensures(forall<k> 0 <= k && k < table[i].1@.len() ==> spec_level(table, table[i].1@[k], i))]
 pub(super) fn def_level_lemma<T>(table: Seq<Def<T>>, i: Int) {}
@@ -254,11 +250,11 @@ pub(super) fn def_level_lemma<T>(table: Seq<Def<T>>, i: Int) {}
 /// Expanding a single item does not change whether it matches, nor the judgement if it does; and
 /// it lowers its level.
 #[logic]
-#[requires(unique_names(table) && topologically_sorted(table) && grounded(table))]
+#[requires(unique_names(table) && topologically_sorted(table))]
 #[requires(aliases_of(aliases, pred, table))]
-#[ensures(spec_level(table, item.0, r) ==>
-    contains(matched(aliases, pred), expand_item(table, item)) == matched(aliases, pred)[item])]
-#[ensures(spec_level(table, item.0, r) && matched(aliases, pred)[item]
+#[ensures(contains(matched(aliases, pred), expand_item(table, item))
+    == matched(aliases, pred)[item])]
+#[ensures(matched(aliases, pred)[item]
     ==> judgement(aliases, pred, expand_item(table, item)) == condition(aliases, item.0, item.1))]
 #[ensures(spec_level(table, item.0, r) && 0 <= r ==> level(table, expand_item(table, item), r - 1))]
 pub(super) fn expand_item_lemma<T, I>(
@@ -312,6 +308,12 @@ pub(super) fn expand_item_lemma<T, I>(
                                             tag));
                         }
                     }
+                } else {
+                    proof_assert!(forall<k> 0 <= k && k < table.len() ==> table[k].0@ != name@);
+                    proof_assert!(only_recorded_from(aliases, table, table.len()));
+                    proof_assert!(aliases.contains(&name@)
+                        ==> exists<k> 0 <= k && k < table.len() && table[k].0@ == name@);
+                    proof_assert!(!aliases.contains(&name@));
                 }
             }
             _ => {
@@ -325,10 +327,9 @@ pub(super) fn expand_item_lemma<T, I>(
 
 /// One round of expansion does not change the judgement, and lowers the level.
 #[logic]
-#[requires(unique_names(table) && topologically_sorted(table) && grounded(table))]
+#[requires(unique_names(table) && topologically_sorted(table))]
 #[requires(aliases_of(aliases, pred, table))]
-#[ensures(level(table, items, r)
-    ==> judgement(aliases, pred, expand_once(table, items)) == judgement(aliases, pred, items))]
+#[ensures(judgement(aliases, pred, expand_once(table, items)) == judgement(aliases, pred, items))]
 #[ensures(level(table, items, r) && 0 <= r ==> level(table, expand_once(table, items), r - 1))]
 #[variant(items.len())]
 pub(super) fn expand_once_lemma<T, I>(
@@ -360,10 +361,9 @@ pub(super) fn expand_once_lemma<T, I>(
 
 /// `n` rounds of expansion do not change the judgement, and lower the level by `n`.
 #[logic]
-#[requires(unique_names(table) && topologically_sorted(table) && grounded(table))]
+#[requires(unique_names(table) && topologically_sorted(table))]
 #[requires(aliases_of(aliases, pred, table))]
-#[ensures(level(table, items, r) && n - 1 <= r
-    ==> judgement(aliases, pred, expand_n(table, items, n)) == judgement(aliases, pred, items))]
+#[ensures(judgement(aliases, pred, expand_n(table, items, n)) == judgement(aliases, pred, items))]
 #[ensures(level(table, items, r) && n - 1 <= r ==> level(table, expand_n(table, items, n), r - n))]
 #[variant(n)]
 pub(super) fn expand_n_lemma<T, I>(
@@ -410,10 +410,9 @@ pub(super) fn no_aliases_lemma<T, I>(
 /// any alias table gives that result).
 ///
 /// As in `proofs/sudoers.mlw`, this requires the alias definitions to have unique names and to be
-/// topologically sorted, and all aliases to be defined.
+/// topologically sorted. Unlike there, aliases need not be defined.
 #[logic]
-#[requires(unique_names(table) && topologically_sorted(table) && grounded(table))]
-#[requires(level(table, items, table.len()))]
+#[requires(unique_names(table) && topologically_sorted(table))]
 #[requires(aliases_of(aliases, pred, table))]
 #[ensures(no_aliases(expand_all(table, items)))]
 #[ensures(forall<other: Aliases>
@@ -426,7 +425,7 @@ pub(super) fn expansion_correctness<T, I>(
 ) {
     pearlite! {
         {
-            expand_n_lemma(aliases, pred, table, items, table.len(), table.len());
+            expand_n_lemma(aliases, pred, table, items, table.len() + 1, table.len());
             let _ = forall<other: Aliases> {
                 no_aliases_lemma(aliases, other, pred, expand_all(table, items)) == ()
             };
@@ -476,11 +475,11 @@ pub(super) fn find_item_judgement_all<'a, T: 'a, W: WithInfo<Item = &'a Spec<T>>
 
 /// [`expansion_correctness`], for all items.
 #[logic]
-#[requires(unique_names(table) && topologically_sorted(table) && grounded(table))]
+#[requires(unique_names(table) && topologically_sorted(table))]
 #[requires(aliases_of(aliases, pred, table))]
 #[ensures(forall<items: Seq<Item<T, I>>>
     #[trigger(judgement(aliases, pred, items))]
-    level(table, items, table.len()) ==> no_aliases(expand_all(table, items))
+    no_aliases(expand_all(table, items))
         && forall<other: Aliases>
             judgement(other, pred, expand_all(table, items)) == judgement(aliases, pred, items))]
 pub(super) fn expansion_correctness_all<T, I>(aliases: Aliases, pred: Pred<T>, table: Seq<Def<T>>) {
@@ -494,13 +493,7 @@ pub(super) fn expansion_correctness_all<T, I>(aliases: Aliases, pred: Pred<T>, t
 #[requires(super::spec::is_pure_pred(pred))]
 #[requires(super::spec::vec_ord_valid(*table))]
 #[requires(unique_names(ordered(*table)) && topologically_sorted(ordered(*table)))]
-#[requires(grounded(ordered(*table)))]
 #[requires(Iter::into_iter.precondition((items,)))]
-// All aliases in the items are defined.
-#[requires(forall<iter: Iter::IntoIter, produced: Seq<Iter::Item>, done: &mut Iter::IntoIter>
-    Iter::into_iter.postcondition((items,), iter)
-        && iter.produces(produced, *done) && done.completed()
-        ==> level(ordered(*table), as_items(produced), ordered(*table).len()))]
 #[ensures(exists<iter: Iter::IntoIter, produced: Seq<Iter::Item>, done: &mut Iter::IntoIter>
     Iter::into_iter.postcondition((items,), iter)
         && iter.produces(produced, *done) && done.completed() && resolve(^done)

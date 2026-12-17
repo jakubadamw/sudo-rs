@@ -44,7 +44,7 @@
               { "prover": "z3", "time": 0.009 },
               { "prover": "z3", "time": 0.056 },
               { "prover": "z3", "time": 0.024 },
-              { "prover": "z3", "time": 0.332 },
+              { "prover": "z3", "time": 0.074 },
               { "prover": "z3", "time": 0.033 },
               { "prover": "z3", "time": 0.024 },
               { "prover": "z3", "time": 0.026 },
