@@ -8,7 +8,7 @@ repository = "https://github.com/trifectatechfoundation/sudo-rs"
 homepage = "https://trifectatech.org/projects/sudo-rs/"
 publish = true
 categories = ["command-line-interface"]
-exclude = ["audit", "proofs", "util"]
+exclude = ["audit", "fuzz", "proofs", "util"]
 
 rust-version = "1.85"
 
@@ -50,6 +50,8 @@ opt-level = "s"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = { level = "deny" }
+# `cargo fuzz` sets `--cfg fuzzing`, which enables the entry points in `src/sudoers/fuzzing.rs`.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"

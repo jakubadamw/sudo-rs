@@ -8,6 +8,8 @@ mod ast_names;
 mod basic_parser;
 mod char_stream;
 mod entry;
+#[cfg(fuzzing)]
+pub mod fuzzing;
 mod tokens;
 
 use std::collections::{HashMap, HashSet};

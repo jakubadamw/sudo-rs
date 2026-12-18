@@ -1,0 +1,39 @@
+[package]
+name = "sudo-rs-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.sudo-rs]
+path = ".."
+
+# Keep this crate out of the main build: it is its own workspace.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "sudoers_parse"
+path = "fuzz_targets/sudoers_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_contract"
+path = "fuzz_targets/parse_contract.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "token_length"
+path = "fuzz_targets/token_length.rs"
+test = false
+doc = false
+bench = false
