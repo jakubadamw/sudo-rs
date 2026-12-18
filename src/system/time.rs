@@ -1,25 +1,13 @@
 use std::{
     io::{Read, Write},
     mem::MaybeUninit,
-    ops::{Add, Sub},
-    time::Duration,
 };
 
-/// A timestamp relative to `CLOCK_BOOTTIME`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct SystemTime {
-    secs: i64,
-    nsecs: i64,
-}
+mod arith;
+
+pub use arith::{ProcessCreateTime, SystemTime};
 
 impl SystemTime {
-    pub(super) fn new(secs: i64, nsecs: i64) -> SystemTime {
-        SystemTime {
-            secs: secs + nsecs.div_euclid(1_000_000_000),
-            nsecs: nsecs.rem_euclid(1_000_000_000),
-        }
-    }
-
     pub fn now() -> std::io::Result<SystemTime> {
         let mut spec = MaybeUninit::<libc::timespec>::uninit();
         // SAFETY: valid pointer is passed to clock_gettime
@@ -52,48 +40,6 @@ impl SystemTime {
             i64::from_ne_bytes(nsec_bytes),
         ))
     }
-
-    #[inline]
-    fn checked_add(self, rhs: Duration) -> Option<SystemTime> {
-        let rhs_secs = rhs.as_secs().try_into().ok()?;
-        let rhs_nsecs = rhs.subsec_nanos().into();
-
-        let secs = self.secs.checked_add(rhs_secs)?;
-        let nsecs = self.nsecs.checked_add(rhs_nsecs)?;
-
-        Some(SystemTime::new(secs, nsecs))
-    }
-
-    #[inline]
-    fn checked_sub(self, rhs: Duration) -> Option<SystemTime> {
-        let rhs_secs = rhs.as_secs().try_into().ok()?;
-        let rhs_nsecs = rhs.subsec_nanos().into();
-
-        let secs = self.secs.checked_sub(rhs_secs)?;
-        let nsecs = self.nsecs.checked_sub(rhs_nsecs)?;
-
-        Some(SystemTime::new(secs, nsecs))
-    }
-}
-
-impl Add<Duration> for SystemTime {
-    type Output = SystemTime;
-
-    #[inline]
-    fn add(self, rhs: Duration) -> Self::Output {
-        self.checked_add(rhs)
-            .expect("overflow when adding duration")
-    }
-}
-
-impl Sub<Duration> for SystemTime {
-    type Output = SystemTime;
-
-    #[inline]
-    fn sub(self, rhs: Duration) -> Self::Output {
-        self.checked_sub(rhs)
-            .expect("overflow when subtracting duration")
-    }
 }
 
 impl From<libc::timespec> for SystemTime {
@@ -103,21 +49,7 @@ impl From<libc::timespec> for SystemTime {
     }
 }
 
-/// A timestamp relative to `CLOCK_BOOTTIME` on Linux and relative to `CLOCK_REALTIME` on FreeBSD.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct ProcessCreateTime {
-    secs: i64,
-    nsecs: i64,
-}
-
 impl ProcessCreateTime {
-    pub fn new(secs: i64, nsecs: i64) -> ProcessCreateTime {
-        ProcessCreateTime {
-            secs: secs + nsecs.div_euclid(1_000_000_000),
-            nsecs: nsecs.rem_euclid(1_000_000_000),
-        }
-    }
-
     /// The current time on the same clock `Process::starting_time` reports.
     ///
     /// This deliberately does NOT reuse `SystemTime::now`, which always reads
@@ -177,6 +109,7 @@ impl ProcessCreateTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn test_new_system_time() {

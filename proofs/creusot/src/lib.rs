@@ -21,3 +21,6 @@ pub mod matching;
 
 #[path = "../../../src/sudo/env/wildcard_match.rs"]
 pub mod wildcard_match;
+
+#[path = "../../../src/system/time/arith.rs"]
+pub mod time_arith;

@@ -1,0 +1,10 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_div_euclid": { "prover": "alt-ergo", "time": 0.011 },
+      "vc_new": { "prover": "alt-ergo", "time": 0.028 },
+      "vc_rem_euclid": { "prover": "alt-ergo", "time": 0.011 }
+    }
+  }
+}

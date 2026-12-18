@@ -23,6 +23,7 @@ membership is computed.
 | `WeakPermut` | — | Not needed (see below) |
 | — | `wildcard_match` (`src/sudo/env/wildcard_match.rs`) | Proved |
 | — | `sanitize_alias_table` | Proved |
+| — | `SystemTime` and `ProcessCreateTime` arithmetic (`src/system/time/arith.rs`) | Proved |
 
 In words:
 
@@ -67,6 +68,18 @@ Beyond `sudoers.mlw`:
   and of the correctness theorem are proven rather than assumed. (Without the condition, the
   order would not be topologically sorted for cyclic aliases: `sanitize_alias_table` reports them,
   but still includes them, and `sudo` then uses the policy anyway.)
+- **The arithmetic of timestamps** (`src/system/time/arith.rs`), which the credential cache uses
+  to check whether a record has expired: `SystemTime::new` and `ProcessCreateTime::new`
+  normalise their nanoseconds to less than a second (a type invariant) without changing the
+  instant; `checked_add` and `checked_sub` compute the exact sum or difference with a `Duration`,
+  and return `None` exactly when its seconds (or those of the `Duration`) do not fit in an `i64`;
+  `+` and `-` do the same, and do not panic when the result fits. There is one exception, which
+  the proofs make explicit as a precondition: when the seconds of the result are exactly
+  `i64::MAX` (or `i64::MIN`) and the nanoseconds carry (or borrow), `new` overflows instead.
+  Release builds do not check for overflow, so the result would then wrap around. sudo-rs's
+  timestamps come from a monotonic clock, far from these limits, so this does not happen in
+  practice; the only other source is a corrupted record in the credential cache, which only root
+  can write.
 
 The specifications are attached to the code as `#[cfg_attr(creusot, ...)]` attributes, and the
 logical definitions and lemmas are in `src/sudoers/matching/spec.rs`, which is only compiled when
@@ -107,9 +120,9 @@ the proofs change.
 
 On an Apple M4 Max (16 cores):
 
-- Compiling `creusot-std` and translating the modules, then checking all proofs (54 files):
-  about 23 seconds.
-- Checking all proofs again (without any caches): about 10 seconds; about 26 seconds when limited
+- Compiling `creusot-std` and translating the modules, then checking all proofs (80 files):
+  about 24 seconds.
+- Checking all proofs again (without any caches): about 10 seconds; about 30 seconds when limited
   to 2 parallel provers, as on a typical CI runner.
 
 `why3find.json` gives each prover call up to 5 seconds (rather than Creusot's default of 1
@@ -139,6 +152,8 @@ All of these except the Rust toolchain are installed by Creusot's `./INSTALL`.
   compiled when verifying.
 - `src/sudo/env/wildcard_match.rs` is verified as it is; its specification is in
   `src/sudo/env/wildcard_match_spec.rs`, which is only compiled when verifying.
+- `src/system/time/arith.rs` contains the timestamp types and their arithmetic; its
+  specification is in `src/system/time/arith_spec.rs`, which is only compiled when verifying.
 - `proofs/creusot/` is a separate crate that compiles exactly these modules (through `#[path]`
   attributes), with `creusot-std` as a dependency. So `creusot-std` (which is LGPL-licensed) appears
   neither in sudo-rs's `Cargo.toml` nor in its `Cargo.lock`. The crate is not part of a workspace
@@ -175,7 +190,13 @@ All changes keep the behaviour identical, and the existing tests pass.
    the same order. Creusot does not support `format!`. The search also has a few ghost
    statements (snapshots of its state, and assertions that invoke lemmas), which are removed
    from normal builds.
-8. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
+8. **The timestamp types and their arithmetic moved, unchanged, from `src/system/time.rs` to
+   `src/system/time/arith.rs`**, so that they can be verified without the parts that use `libc`
+   and I/O, which stay in `time.rs`. `SystemTime::new` is now `pub(crate)` (it was visible in
+   `system`). When verifying, the comparison traits (`PartialEq`, `PartialOrd`, `Ord`) are
+   derived with `creusot-std`'s equivalent derive macros, which Creusot can relate to their
+   specifications; normal builds still use the standard library's.
+9. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
    warnings.
 
 ## Trusted assumptions
@@ -191,7 +212,9 @@ The proofs rely on the following, which are not themselves verified:
   - `HashSet::new` and `HashSet::insert`, in terms of a finite set of the elements' deep models;
   - `<[T]>::contains`, in terms of the elements' deep models;
   - `Iterator::position`, only for closures without precondition or side effects (as `creusot-std`
-    requires for `Iterator::filter`).
+    requires for `Iterator::filter`);
+  - `i64::div_euclid` and `i64::rem_euclid` (in `src/system/time/arith_spec.rs`), in terms of
+    Euclidean division on integers.
 
   The `HashMap` and `HashSet` specifications assume that the keys' `Eq` and `Hash` agree with equality of their
   deep models, which holds for `String`.
@@ -208,6 +231,8 @@ The proofs rely on the following, which are not themselves verified:
   uses the policy, and for cyclic aliases, the "topologically sorted" assumption does not hold.
 - **There are fewer than `usize::MAX` alias definitions of each kind**, a precondition of
   `sanitize_alias_table` (for counting them with `enumerate`).
+- **The comparisons of timestamps that the standard library derives** behave like those that
+  `creusot-std` derives when verifying (both compare the seconds, then the nanoseconds).
 - **The `WithInfo` implementation for `(Tag, &Spec<Command>)`** in `sudoers/mod.rs` is outside the
   verified module; it is a trivial accessor.
 - **The tools**: the Rust compiler, Creusot's translation, Why3 and the SMT solvers.
