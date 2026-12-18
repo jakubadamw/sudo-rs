@@ -71,15 +71,11 @@ Beyond `sudoers.mlw`:
 - **The arithmetic of timestamps** (`src/system/time/arith.rs`), which the credential cache uses
   to check whether a record has expired: `SystemTime::new` and `ProcessCreateTime::new`
   normalise their nanoseconds to less than a second (a type invariant) without changing the
-  instant; `checked_add` and `checked_sub` compute the exact sum or difference with a `Duration`,
-  and return `None` exactly when its seconds (or those of the `Duration`) do not fit in an `i64`;
-  `+` and `-` do the same, and do not panic when the result fits. There is one exception, which
-  the proofs make explicit as a precondition: when the seconds of the result are exactly
-  `i64::MAX` (or `i64::MIN`) and the nanoseconds carry (or borrow), `new` overflows instead.
-  Release builds do not check for overflow, so the result would then wrap around. sudo-rs's
-  timestamps come from a monotonic clock, far from these limits, so this does not happen in
-  practice; the only other source is a corrupted record in the credential cache, which only root
-  can write.
+  instant, and their `checked_new` variants return `None` when the seconds do not fit in an `i64`;
+  `checked_add` and `checked_sub` compute the exact sum or difference with a `Duration`, and
+  return `None` exactly when its seconds (or those of the `Duration`) do not fit in an `i64`;
+  `saturating_sub` returns the exact difference when it fits, and the earliest time that can be
+  represented otherwise; `+` and `-` do not panic when the result fits.
 
 The specifications are attached to the code as `#[cfg_attr(creusot, ...)]` attributes, and the
 logical definitions and lemmas are in `src/sudoers/matching/spec.rs`, which is only compiled when
@@ -120,9 +116,9 @@ the proofs change.
 
 On an Apple M4 Max (16 cores):
 
-- Compiling `creusot-std` and translating the modules, then checking all proofs (80 files):
+- Compiling `creusot-std` and translating the modules, then checking all proofs (83 files):
   about 24 seconds.
-- Checking all proofs again (without any caches): about 10 seconds; about 30 seconds when limited
+- Checking all proofs again (without any caches): about 11 seconds; about 33 seconds when limited
   to 2 parallel provers, as on a typical CI runner.
 
 `why3find.json` gives each prover call up to 5 seconds (rather than Creusot's default of 1
@@ -196,7 +192,18 @@ All changes keep the behaviour identical, and the existing tests pass.
    `system`). When verifying, the comparison traits (`PartialEq`, `PartialOrd`, `Ord`) are
    derived with `creusot-std`'s equivalent derive macros, which Creusot can relate to their
    specifications; normal builds still use the standard library's.
-9. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
+9. **Three fixes for timestamps that do not fit in an `i64`**, which the proof revealed. None
+   of them can be triggered without root privileges, and the first two only matter for values
+   hundreds of billions of years away:
+   - `checked_add` and `checked_sub` no longer overflow (instead of returning `None`) when the
+     seconds of the result are exactly `i64::MAX` (or `i64::MIN`) and the nanoseconds carry (or
+     borrow).
+   - Decoding a stored timestamp whose seconds do not fit returns an `InvalidData` error, so that
+     a corrupted record in the credential cache is discarded like other invalid records. Before,
+     the timestamp overflowed: it wrapped around in release builds and panicked in debug builds.
+   - A `timestamp_timeout` longer than `i64::MAX` seconds (which the parser accepts) no longer
+     makes `sudo` panic when it checks a credential record: records then do not expire.
+10. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
    warnings.
 
 ## Trusted assumptions

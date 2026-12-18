@@ -198,7 +198,9 @@ impl SessionRecordFile {
             // only touch if record is enabled
             if record.enabled && record.matches(&scope, auth_user) {
                 let now = SystemTime::now()?;
-                if record.written_between(now - self.timeout, now) {
+                // A timeout so long that the earliest time does not fit means that records do not
+                // expire.
+                if record.written_between(now.saturating_sub(self.timeout), now) {
                     // move back to where the timestamp is and overwrite with the latest time
                     self.file.seek(io::SeekFrom::Current(-MOD_OFFSET))?;
                     let new_time = SystemTime::now()?;

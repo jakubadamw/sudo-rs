@@ -7,6 +7,11 @@ mod arith;
 
 pub use arith::{ProcessCreateTime, SystemTime};
 
+/// The error for a stored timestamp that cannot be represented.
+fn out_of_range() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, "timestamp out of range")
+}
+
 impl SystemTime {
     pub fn now() -> std::io::Result<SystemTime> {
         let mut spec = MaybeUninit::<libc::timespec>::uninit();
@@ -35,10 +40,11 @@ impl SystemTime {
         from.read_exact(&mut sec_bytes)?;
         from.read_exact(&mut nsec_bytes)?;
 
-        Ok(SystemTime::new(
+        SystemTime::checked_new(
             i64::from_ne_bytes(sec_bytes),
             i64::from_ne_bytes(nsec_bytes),
-        ))
+        )
+        .ok_or_else(out_of_range)
     }
 }
 
@@ -99,10 +105,11 @@ impl ProcessCreateTime {
         from.read_exact(&mut sec_bytes)?;
         from.read_exact(&mut nsec_bytes)?;
 
-        Ok(ProcessCreateTime::new(
+        ProcessCreateTime::checked_new(
             i64::from_ne_bytes(sec_bytes),
             i64::from_ne_bytes(nsec_bytes),
-        ))
+        )
+        .ok_or_else(out_of_range)
     }
 }
 
@@ -118,6 +125,17 @@ mod tests {
             SystemTime::new(2, -500_000_000),
             SystemTime::new(1, 500_000_000)
         );
+    }
+
+    #[test]
+    fn decoding_rejects_timestamps_out_of_range() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&i64::MAX.to_ne_bytes());
+        bytes.extend_from_slice(&1_000_000_000i64.to_ne_bytes());
+        let error = SystemTime::decode(&mut &bytes[..]).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        let error = ProcessCreateTime::decode(&mut &bytes[..]).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     }
 
     #[test]

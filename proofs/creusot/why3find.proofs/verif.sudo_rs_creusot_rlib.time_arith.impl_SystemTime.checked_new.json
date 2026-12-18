@@ -1,0 +1,18 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_branch_Option_i64": { "prover": "alt-ergo", "time": 0.011 },
+      "vc_checked_add": { "prover": "alt-ergo", "time": 0.011 },
+      "vc_checked_new": { "prover": "alt-ergo", "time": 0.05 },
+      "vc_div_euclid": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_elim_Break": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_elim_Continue": { "prover": "alt-ergo", "time": 0.011 },
+      "vc_from_residual_Option_SystemTime": {
+        "prover": "alt-ergo",
+        "time": 0.014
+      },
+      "vc_rem_euclid": { "prover": "alt-ergo", "time": 0.011 }
+    }
+  }
+}
