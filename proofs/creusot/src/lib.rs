@@ -24,3 +24,6 @@ pub mod wildcard_match;
 
 #[path = "../../../src/system/time/arith.rs"]
 pub mod time_arith;
+
+#[path = "../../../src/exec/use_pty/pipe/ring_buffer.rs"]
+pub mod ring_buffer;

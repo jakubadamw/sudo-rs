@@ -1,0 +1,100 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_branch_Result_usize_Error": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_elim_Break": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_elim_Continue": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_from_Error": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_from_residual_Result_usize_Error": {
+        "prover": "alt-ergo",
+        "time": 0.013
+      },
+      "vc_index_array_u8_8192": { "prover": "alt-ergo", "time": 0.012 },
+      "vc_index_array_u8_8192'0": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_index_array_u8_8192'1": { "prover": "alt-ergo", "time": 0.012 },
+      "vc_is_full": { "prover": "alt-ergo", "time": 0.012 },
+      "vc_len_u8": { "prover": "alt-ergo", "time": 0.012 },
+      "vc_remove_W": {
+        "tactic": "compute_specified",
+        "children": [
+          {
+            "tactic": "split_vc",
+            "children": [
+              { "prover": "alt-ergo", "time": 0.019 },
+              { "prover": "alt-ergo", "time": 0.025 },
+              { "prover": "alt-ergo", "time": 0.025 },
+              { "prover": "alt-ergo", "time": 0.023 },
+              { "prover": "alt-ergo", "time": 0.031 },
+              { "prover": "alt-ergo", "time": 0.067 },
+              { "prover": "alt-ergo", "time": 0.021 },
+              { "prover": "alt-ergo", "time": 0.03 },
+              { "prover": "alt-ergo", "time": 0.064 },
+              { "prover": "alt-ergo", "time": 0.198 },
+              { "prover": "alt-ergo", "time": 0.023 },
+              { "prover": "alt-ergo", "time": 0.019 },
+              { "prover": "alt-ergo", "time": 0.019 },
+              { "prover": "alt-ergo", "time": 0.017 },
+              { "prover": "alt-ergo", "time": 0.022 },
+              { "prover": "alt-ergo", "time": 0.025 },
+              { "prover": "alt-ergo", "time": 0.04 },
+              { "prover": "alt-ergo", "time": 0.051 },
+              { "prover": "alt-ergo", "time": 0.024 },
+              { "prover": "alt-ergo", "time": 0.025 },
+              { "prover": "alt-ergo", "time": 0.026 },
+              { "prover": "alt-ergo", "time": 0.03 },
+              {
+                "tactic": "split_vc",
+                "children": [
+                  { "prover": "alt-ergo", "time": 0.081 },
+                  { "prover": "alt-ergo", "time": 0.086 }
+                ]
+              },
+              { "prover": "z3", "time": 0.024 },
+              { "prover": "alt-ergo", "time": 0.024 },
+              { "prover": "alt-ergo", "time": 0.018 },
+              { "prover": "alt-ergo", "time": 0.018 },
+              { "prover": "alt-ergo", "time": 0.022 },
+              { "prover": "alt-ergo", "time": 0.025 },
+              { "prover": "alt-ergo", "time": 0.017 },
+              { "prover": "alt-ergo", "time": 0.019 },
+              { "prover": "alt-ergo", "time": 0.02 },
+              { "prover": "alt-ergo", "time": 0.02 },
+              { "prover": "alt-ergo", "time": 0.06 },
+              { "prover": "z3", "time": 0.022 },
+              { "prover": "alt-ergo", "time": 0.021 },
+              { "prover": "alt-ergo", "time": 0.018 },
+              { "prover": "alt-ergo", "time": 0.017 },
+              { "prover": "alt-ergo", "time": 0.017 },
+              { "prover": "z3", "time": 0.032 },
+              { "prover": "alt-ergo", "time": 0.024 },
+              { "prover": "alt-ergo", "time": 0.023 },
+              { "prover": "z3", "time": 0.039 },
+              { "prover": "alt-ergo", "time": 0.026 },
+              { "prover": "alt-ergo", "time": 0.06 },
+              { "prover": "alt-ergo", "time": 0.027 },
+              {
+                "tactic": "split_vc",
+                "children": [
+                  { "prover": "z3", "time": 0.031 },
+                  {
+                    "tactic": "split_vc",
+                    "children": [
+                      { "prover": "z3", "time": 0.831 },
+                      { "prover": "z3", "time": 0.281 }
+                    ]
+                  }
+                ]
+              },
+              { "prover": "alt-ergo", "time": 0.027 }
+            ]
+          }
+        ]
+      },
+      "vc_set_LEN": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_split_at_u8": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_write_W": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_write_vectored_W": { "prover": "alt-ergo", "time": 0.014 }
+    }
+  }
+}

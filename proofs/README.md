@@ -24,6 +24,7 @@ membership is computed.
 | — | `wildcard_match` (`src/sudo/env/wildcard_match.rs`) | Proved |
 | — | `sanitize_alias_table` | Proved |
 | — | `SystemTime` and `ProcessCreateTime` arithmetic (`src/system/time/arith.rs`) | Proved |
+| — | The ring buffer of the pseudo-terminal relay (`src/exec/use_pty/pipe/ring_buffer.rs`) | Proved |
 
 In words:
 
@@ -76,6 +77,15 @@ Beyond `sudoers.mlw`:
   return `None` exactly when its seconds (or those of the `Duration`) do not fit in an `i64`;
   `saturating_sub` returns the exact difference when it fits, and the earliest time that can be
   represented otherwise; `+` and `-` do not panic when the result fits.
+- **The ring buffer** (`src/exec/use_pty/pipe/ring_buffer.rs`), which stores the bytes that the
+  pseudo-terminal relay has read but not yet written: its indices stay in bounds (a type
+  invariant: `start < LEN` and `len <= LEN`), so it never panics or overflows, and its
+  `debug_assert!`s hold. Its contents are modelled as a sequence of bytes, oldest first, which wraps
+  around the end of the storage. `insert` keeps the bytes already in the buffer and appends as many
+  bytes as it returns; `remove` removes as many bytes as it returns from the front; both leave the
+  contents unchanged when they fail. So the buffer is first in, first out. `new`, `is_empty` and
+  `is_full` are specified too. This assumes that readers and writers report no more bytes than
+  the buffers they were given (see the assumptions below).
 
 The specifications are attached to the code as `#[cfg_attr(creusot, ...)]` attributes, and the
 logical definitions and lemmas are in `src/sudoers/matching/spec.rs`, which is only compiled when
@@ -116,7 +126,7 @@ the proofs change.
 
 On an Apple M4 Max (16 cores):
 
-- Compiling `creusot-std` and translating the modules, then checking all proofs (83 files):
+- Compiling `creusot-std` and translating the modules, then checking all proofs (88 files):
   about 24 seconds.
 - Checking all proofs again (without any caches): about 11 seconds; about 33 seconds when limited
   to 2 parallel provers, as on a typical CI runner.
@@ -150,6 +160,8 @@ All of these except the Rust toolchain are installed by Creusot's `./INSTALL`.
   `src/sudo/env/wildcard_match_spec.rs`, which is only compiled when verifying.
 - `src/system/time/arith.rs` contains the timestamp types and their arithmetic; its
   specification is in `src/system/time/arith_spec.rs`, which is only compiled when verifying.
+- `src/exec/use_pty/pipe/ring_buffer.rs` is verified as it is; its specification is in
+  `ring_buffer_spec.rs` next to it, which is only compiled when verifying.
 - `proofs/creusot/` is a separate crate that compiles exactly these modules (through `#[path]`
   attributes), with `creusot-std` as a dependency. So `creusot-std` (which is LGPL-licensed) appears
   neither in sudo-rs's `Cargo.toml` nor in its `Cargo.lock`. The crate is not part of a workspace
@@ -205,6 +217,12 @@ All changes keep the behaviour identical, and the existing tests pass.
      makes `sudo` panic when it checks a credential record: records then do not expire.
 10. **`Cargo.toml` declares the `creusot` cfg** (in `[lints.rust]`), to avoid `unexpected_cfgs`
    warnings.
+11. **The ring buffer calls `read_vectored` and `write_vectored` through two small helper
+   functions**, `read_vectored` and `write_vectored` in `ring_buffer.rs`, which make the same calls
+   with the same buffers. Creusot cannot follow what a reader writes through an `IoSliceMut`, so
+   these helpers are trusted (see below). `insert` also stores the result of `read_vectored` in a
+   variable before applying `?` in one case, for a ghost assertion (removed from normal builds)
+   that the bytes already in the buffer did not change.
 
 ## Trusted assumptions
 
@@ -221,7 +239,16 @@ The proofs rely on the following, which are not themselves verified:
   - `Iterator::position`, only for closures without precondition or side effects (as `creusot-std`
     requires for `Iterator::filter`);
   - `i64::div_euclid` and `i64::rem_euclid` (in `src/system/time/arith_spec.rs`), in terms of
-    Euclidean division on integers.
+    Euclidean division on integers;
+  - `Read::read` and `Write::write` (in `src/exec/use_pty/pipe/ring_buffer_spec.rs`): when they
+    succeed, they report at most as many bytes as the buffer holds, and `read` does not change
+    the length of its buffer.
+- **The helpers `read_vectored` and `write_vectored`** in `ring_buffer.rs` are trusted, with the
+  same specification as `read` and `write`, over both buffers together. Readers and writers are
+  required to behave like this by the documentation of `Read` and `Write`, but safe code cannot
+  rely on it. If a reader or writer reported more bytes, the ring buffer would panic on a later
+  call (and, in release builds, `len` would wrap around first); this cannot cause undefined
+  behaviour, since the ring buffer is safe code.
 
   The `HashMap` and `HashSet` specifications assume that the keys' `Eq` and `Hash` agree with equality of their
   deep models, which holds for `String`.

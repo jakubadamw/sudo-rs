@@ -10,6 +10,7 @@ on:
       - "src/sudoers/matching/**"
       - "src/sudo/env/wildcard_match*.rs"
       - "src/system/time/**"
+      - "src/exec/use_pty/pipe/ring_buffer*.rs"
       - "proofs/creusot/**"
       - ".github/workflows/creusot.yaml"
   pull_request:
@@ -17,6 +18,7 @@ on:
       - "src/sudoers/matching/**"
       - "src/sudo/env/wildcard_match*.rs"
       - "src/system/time/**"
+      - "src/exec/use_pty/pipe/ring_buffer*.rs"
       - "proofs/creusot/**"
       - ".github/workflows/creusot.yaml"
   workflow_dispatch:

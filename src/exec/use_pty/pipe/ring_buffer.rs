@@ -1,4 +1,18 @@
+//! The ring buffer that the pseudo-terminal relay stores bytes in.
+//!
+//! This module is verified with Creusot (see `proofs/README.md`), which compiles it on its own.
+//! The specifications are `cfg_attr(creusot, ..)` attributes, which have no effect on normal
+//! builds; the logical definitions they refer to are in `ring_buffer_spec.rs`, which is only
+//! compiled when verifying.
+
 use std::io::{self, IoSlice, IoSliceMut, Read, Write};
+
+#[cfg(creusot)]
+#[path = "ring_buffer_spec.rs"]
+mod spec;
+
+#[cfg(creusot)]
+use creusot_std::prelude::*;
 
 pub(super) struct RingBuffer {
     storage: Box<[u8; Self::LEN]>,
@@ -13,6 +27,7 @@ impl RingBuffer {
     pub(super) const LEN: usize = 8 * 1024;
 
     /// Create a new, empty buffer.
+    #[cfg_attr(creusot, ensures(result@ == Seq::empty()))]
     pub(super) fn new() -> Self {
         Self {
             storage: Box::new([0; Self::LEN]),
@@ -21,16 +36,25 @@ impl RingBuffer {
         }
     }
 
+    #[cfg_attr(creusot, ensures(result == (self@.len() == Self::LEN@)))]
     pub(super) fn is_full(&self) -> bool {
         self.len == self.storage.len()
     }
 
+    /// Read bytes from `read` into the free space of the buffer, and append them to its contents.
+    #[cfg_attr(creusot, ensures(match result {
+        Ok(n) => (^self)@.len() == self@.len() + n@
+            && (^self)@.subsequence(0, self@.len()) == self@,
+        Err(_) => (^self)@ == self@,
+    }))]
     pub(super) fn insert<R: Read>(&mut self, read: &mut R) -> io::Result<usize> {
+        #[cfg(creusot)]
+        let old = snapshot!(*self);
         let inserted_len = if self.is_empty() {
             // Case 1.1. The buffer is empty, meaning that there are two unfilled slices in
             // `storage`:`start..` and `..start`.
             let (second_slice, first_slice) = self.storage.split_at_mut(self.start);
-            read.read_vectored(&mut [first_slice, second_slice].map(IoSliceMut::new))?
+            read_vectored(read, first_slice, second_slice)?
         } else {
             let &mut Self { start, len, .. } = self;
             let end = start + len;
@@ -45,7 +69,12 @@ impl RingBuffer {
                 // and `end..`.
                 let (mid, first_slice) = self.storage.split_at_mut(end);
                 let second_slice = &mut mid[..start];
-                read.read_vectored(&mut [first_slice, second_slice].map(IoSliceMut::new))?
+                let result = read_vectored(read, first_slice, second_slice);
+                // The bytes that were already in the buffer did not change.
+                #[cfg(creusot)]
+                proof_assert!(forall<i> spec::is_filled(*old, i)
+                    ==> (*self.storage)@[i] == (*old.storage)@[i]);
+                result?
             }
         };
 
@@ -57,16 +86,22 @@ impl RingBuffer {
         Ok(inserted_len)
     }
 
+    #[cfg_attr(creusot, ensures(result == (self@.len() == 0)))]
     pub(super) fn is_empty(&self) -> bool {
         self.len == 0
     }
 
+    /// Write bytes from the start of the contents of the buffer to `write`, and remove them.
+    #[cfg_attr(creusot, ensures(match result {
+        Ok(n) => n@ <= self@.len() && (^self)@ == self@.subsequence(n@, self@.len()),
+        Err(_) => (^self)@ == self@,
+    }))]
     pub(super) fn remove<W: Write>(&mut self, write: &mut W) -> io::Result<usize> {
         let removed_len = if self.is_full() {
             // Case 2.1. The buffer is full, meaning that there are two filled slices in `storage`:
             // `start..` and `..start`.
             let (second_slice, first_slice) = self.storage.split_at(self.start);
-            write.write_vectored(&[first_slice, second_slice].map(IoSlice::new))?
+            write_vectored(write, first_slice, second_slice)?
         } else {
             let end = self.start + self.len;
             if end >= self.storage.len() {
@@ -75,7 +110,7 @@ impl RingBuffer {
                 let end = end % self.storage.len();
                 let first_slice = &self.storage[self.start..];
                 let second_slice = &self.storage[..end];
-                write.write_vectored(&[first_slice, second_slice].map(IoSlice::new))?
+                write_vectored(write, first_slice, second_slice)?
             } else {
                 // Case 2.3. The buffer is not full and the filled section is a contiguous slice
                 // of `storage.` Meaning that there is only one filled slice in `storage`:
@@ -94,6 +129,34 @@ impl RingBuffer {
 
         Ok(removed_len)
     }
+}
+
+/// Read into `first` and then `second`, with a single call to `read_vectored`.
+///
+/// Creusot cannot follow the writes through an `IoSliceMut`, so this function is trusted, and
+/// its specification is the assumption that `read` reports at most as many bytes as the buffers
+/// can hold (see `proofs/README.md`).
+#[cfg_attr(creusot, trusted)]
+#[cfg_attr(creusot, ensures((^first)@.len() == first@.len() && (^second)@.len() == second@.len()))]
+#[cfg_attr(creusot, ensures(match result {
+    Ok(n) => n@ <= first@.len() + second@.len(),
+    Err(_) => true,
+}))]
+fn read_vectored<R: Read>(read: &mut R, first: &mut [u8], second: &mut [u8]) -> io::Result<usize> {
+    read.read_vectored(&mut [first, second].map(IoSliceMut::new))
+}
+
+/// Write `first` and then `second`, with a single call to `write_vectored`.
+///
+/// This function is trusted, like `read_vectored`, and its specification is the assumption that
+/// `write` reports at most as many bytes as the buffers hold.
+#[cfg_attr(creusot, trusted)]
+#[cfg_attr(creusot, ensures(match result {
+    Ok(n) => n@ <= first@.len() + second@.len(),
+    Err(_) => true,
+}))]
+fn write_vectored<W: Write>(write: &mut W, first: &[u8], second: &[u8]) -> io::Result<usize> {
+    write.write_vectored(&[first, second].map(IoSlice::new))
 }
 
 #[cfg(test)]
