@@ -24,7 +24,7 @@
               { "prover": "alt-ergo", "time": 0.018 },
               { "prover": "alt-ergo", "time": 0.024 },
               { "prover": "alt-ergo", "time": 0.02 },
-              { "prover": "alt-ergo", "time": 0.027 },
+              { "prover": "alt-ergo", "time": 0.787 },
               { "prover": "alt-ergo", "time": 0.028 },
               { "prover": "alt-ergo", "time": 0.027 },
               {
@@ -55,7 +55,22 @@
               { "prover": "alt-ergo", "time": 0.025 },
               { "prover": "alt-ergo", "time": 0.134 },
               { "prover": "z3", "time": 0.061 },
-              { "prover": "z3", "time": 0.053 },
+              {
+                "tactic": "split_vc",
+                "children": [
+                  { "prover": "alt-ergo", "time": 0.027 },
+                  {
+                    "tactic": "split_vc",
+                    "children": [
+                      { "prover": "z3", "time": 0.012 },
+                      { "prover": "z3", "time": 0.012 },
+                      { "prover": "z3", "time": 0.013 },
+                      { "prover": "z3", "time": 0.049 },
+                      { "prover": "z3", "time": 0.024 }
+                    ]
+                  }
+                ]
+              },
               { "prover": "alt-ergo", "time": 0.028 },
               { "prover": "alt-ergo", "time": 0.022 },
               { "prover": "alt-ergo", "time": 0.02 },
@@ -93,7 +108,32 @@
                   }
                 ]
               },
-              { "prover": "z3", "time": 0.563 },
+              {
+                "tactic": "split_vc",
+                "children": [
+                  { "prover": "z3", "time": 0.123 },
+                  {
+                    "tactic": "split_vc",
+                    "children": [
+                      { "prover": "z3", "time": 3.2 },
+                      { "prover": "alt-ergo", "time": 0.104 }
+                    ]
+                  },
+                  {
+                    "tactic": "split_vc",
+                    "children": [
+                      {
+                        "tactic": "split_vc",
+                        "children": [
+                          { "prover": "z3", "time": 1.7 },
+                          { "prover": "z3", "time": 3.2 }
+                        ]
+                      },
+                      { "prover": "z3", "time": 0.06 }
+                    ]
+                  }
+                ]
+              },
               { "prover": "z3", "time": 0.146 }
             ]
           }

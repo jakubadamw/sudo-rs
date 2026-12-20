@@ -81,11 +81,16 @@ Beyond `sudoers.mlw`:
   pseudo-terminal relay has read but not yet written: its indices stay in bounds (a type
   invariant: `start < LEN` and `len <= LEN`), so it never panics or overflows, and its
   `debug_assert!`s hold. Its contents are modelled as a sequence of bytes, oldest first, which wraps
-  around the end of the storage. `insert` keeps the bytes already in the buffer and appends as many
-  bytes as it returns; `remove` removes as many bytes as it returns from the front; both leave the
-  contents unchanged when they fail. So the buffer is first in, first out. `new`, `is_empty` and
-  `is_full` are specified too. This assumes that readers and writers report no more bytes than
-  the buffers they were given (see the assumptions below).
+  around the end of the storage. Readers and writers are given a logical history: the bytes that
+  a reader has produced, or that a writer has consumed, so far. `insert` keeps the bytes already
+  in the buffer and appends the bytes that it read, exactly as they were appended to the reader's
+  history; `remove` removes bytes from the front of the buffer and they are exactly those appended
+  to the writer's history; both change nothing when they fail. `new`, `is_empty` and `is_full`
+  are specified too. **So bytes leave the buffer in the order in which they entered it**: the
+  verified function `relay` (in `ring_buffer_spec.rs`) calls `insert` and `remove` in any order,
+  and proves that what the reader has produced is always what the writer has consumed, followed by
+  the contents of the buffer. This assumes that readers and writers behave as `std` documents
+  (see the assumptions below).
 
 The specifications are attached to the code as `#[cfg_attr(creusot, ...)]` attributes, and the
 logical definitions and lemmas are in `src/sudoers/matching/spec.rs`, which is only compiled when
@@ -126,7 +131,7 @@ the proofs change.
 
 On an Apple M4 Max (16 cores):
 
-- Compiling `creusot-std` and translating the modules, then checking all proofs (88 files):
+- Compiling `creusot-std` and translating the modules, then checking all proofs (89 files):
   about 24 seconds.
 - Checking all proofs again (without any caches): about 11 seconds; about 33 seconds when limited
   to 2 parallel provers, as on a typical CI runner.
@@ -241,12 +246,15 @@ The proofs rely on the following, which are not themselves verified:
   - `i64::div_euclid` and `i64::rem_euclid` (in `src/system/time/arith_spec.rs`), in terms of
     Euclidean division on integers;
   - `Read::read` and `Write::write` (in `src/exec/use_pty/pipe/ring_buffer_spec.rs`): when they
-    succeed, they report at most as many bytes as the buffer holds, and `read` does not change
-    the length of its buffer.
+    succeed with `n`, `n` is at most the length of the buffer, and the first `n` bytes of the
+    buffer (after the call, for `read`) are appended to the history of the reader or writer;
+    when they fail, nothing is read or written. `read` does not change the length of its buffer.
+    The history (`spec::History`) is a logical function, which is defined for every type and
+    constrained by nothing else, so this does not restrict which readers and writers there are.
 - **The helpers `read_vectored` and `write_vectored`** in `ring_buffer.rs` are trusted, with the
-  same specification as `read` and `write`, over both buffers together. Readers and writers are
-  required to behave like this by the documentation of `Read` and `Write`, but safe code cannot
-  rely on it. If a reader or writer reported more bytes, the ring buffer would panic on a later
+  same specification as `read` and `write`, over the concatenation of both buffers, in order.
+  Readers and writers are required to behave like this by the documentation of `Read` and
+  `Write`, but safe code cannot rely on it. If a reader or writer reported more bytes, the ring buffer would panic on a later
   call (and, in release builds, `len` would wrap around first); this cannot cause undefined
   behaviour, since the ring buffer is safe code.
 

@@ -46,25 +46,66 @@ pub(super) fn is_filled(buffer: RingBuffer, i: Int) -> bool {
     }
 }
 
+/// The bytes that a reader has produced, or that a writer has consumed, so far.
+///
+/// This is a logical record: it is defined for every type, and it is constrained only by the
+/// specifications of `read` and `write` below (and of the helpers `read_vectored` and
+/// `write_vectored`), which append the bytes that they read or write to it.
+pub(super) trait History {
+    #[logic]
+    fn history(&self) -> Seq<u8>;
+}
+
+impl<T: ?Sized> History for T {
+    #[logic(opaque)]
+    fn history(&self) -> Seq<u8> {
+        dead
+    }
+}
+
 extern_spec! {
     mod std {
         mod io {
             trait Read {
                 #[ensures((^buf)@.len() == buf@.len())]
                 #[ensures(match result {
-                    Ok(n) => n@ <= buf@.len(),
-                    Err(_) => true,
+                    Ok(n) => n@ <= buf@.len()
+                        && (^self).history() == (*self).history().concat((^buf)@.subsequence(0, n@)),
+                    Err(_) => (^self).history() == (*self).history(),
                 })]
                 fn read(&mut self, buf: &mut [u8]) -> io::Result<usize>;
             }
 
             trait Write {
                 #[ensures(match result {
-                    Ok(n) => n@ <= buf@.len(),
-                    Err(_) => true,
+                    Ok(n) => n@ <= buf@.len()
+                        && (^self).history() == (*self).history().concat(buf@.subsequence(0, n@)),
+                    Err(_) => (^self).history() == (*self).history(),
                 })]
                 fn write(&mut self, buf: &[u8]) -> io::Result<usize>;
             }
+        }
+    }
+}
+
+/// **Bytes leave the buffer in the order in which they entered it.** Whatever the order in which
+/// the relay reads from `read` and writes to `write` (`true` for a read, `false` for a write), and
+/// whether or not the calls fail, everything that `read` has produced is what `write` has
+/// consumed, followed by the contents of the buffer.
+#[requires((*read).history() == (*write).history().concat(buffer@))]
+#[ensures((^read).history() == (^write).history().concat((^buffer)@))]
+pub(super) fn relay<R: Read, W: Write>(
+    buffer: &mut RingBuffer,
+    read: &mut R,
+    write: &mut W,
+    steps: &[bool],
+) {
+    #[invariant((*read).history() == (*write).history().concat(buffer@))]
+    for &step in steps {
+        if step {
+            let _ = buffer.insert(read);
+        } else {
+            let _ = buffer.remove(write);
         }
     }
 }
