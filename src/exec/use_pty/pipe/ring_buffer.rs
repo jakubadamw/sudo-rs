@@ -49,6 +49,15 @@ impl RingBuffer {
             }
         };
 
+        // `Read` is a safe trait, so a reader may report more bytes than it was given room for.
+        // Accepting such a count would break the invariants of the buffer.
+        if inserted_len > Self::LEN - self.len {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the reader reported more bytes than it was given room for",
+            ));
+        }
+
         self.len += inserted_len;
 
         debug_assert!(self.start < Self::LEN);
@@ -84,6 +93,15 @@ impl RingBuffer {
             }
         };
 
+        // `Write` is a safe trait, so a writer may report more bytes than it was given.
+        // Accepting such a count would break the invariants of the buffer.
+        if removed_len > self.len {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the writer reported more bytes than it was given",
+            ));
+        }
+
         self.start += removed_len;
         self.start %= Self::LEN;
 
@@ -98,7 +116,59 @@ impl RingBuffer {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{self, Read, Write};
+
     use super::RingBuffer;
+
+    /// A reader that claims to have read more bytes than it was given room for.
+    struct OverreportingReader;
+
+    impl Read for OverreportingReader {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            Ok(buf.len() + 1)
+        }
+    }
+
+    /// A writer that claims to have written more bytes than it was given.
+    struct OverreportingWriter;
+
+    impl Write for OverreportingWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            Ok(buf.len() + 1)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn overreporting_reader_is_rejected() {
+        let mut buf = RingBuffer::new();
+        buf.insert(&mut [1, 2, 3].as_slice()).unwrap();
+
+        let error = buf.insert(&mut OverreportingReader).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+
+        // The buffer is unchanged.
+        let mut found = vec![];
+        buf.remove(&mut found).unwrap();
+        assert_eq!(found, [1, 2, 3]);
+    }
+
+    #[test]
+    fn overreporting_writer_is_rejected() {
+        let mut buf = RingBuffer::new();
+        buf.insert(&mut [1, 2, 3].as_slice()).unwrap();
+
+        let error = buf.remove(&mut OverreportingWriter).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+
+        // The buffer is unchanged.
+        let mut found = vec![];
+        buf.remove(&mut found).unwrap();
+        assert_eq!(found, [1, 2, 3]);
+    }
 
     #[test]
     fn empty_buffer_is_empty() {
